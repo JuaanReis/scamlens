@@ -217,6 +217,11 @@ scimg -f imagem.png --score-model grouped --k 5
 | `POST` | `/api/scimg/analyze/image` | Opcional | Analisa uma imagem por upload com heurísticas experimentais |
 | `GET` | `/api/chat/messages` | Obrigatória | Lista mensagens do chat com paginação |
 | `POST` | `/api/chat/messages` | Obrigatória | Persiste e transmite uma mensagem |
+| `PATCH` | `/api/chat/messages/{message_id}` | Obrigatória | Edita mensagem própria; admin não edita mensagens alheias |
+| `DELETE` | `/api/chat/messages/{message_id}` | Obrigatória | Autor apaga a própria; admin apaga qualquer uma |
+| `GET` | `/api/chat/blocked-words` | Admin | Lista palavras e expressões bloqueadas |
+| `POST` | `/api/chat/blocked-words` | Admin | Adiciona uma palavra/expressão bloqueada |
+| `DELETE` | `/api/chat/blocked-words` | Admin | Remove uma palavra/expressão bloqueada |
 | `WebSocket` | `/api/chat/ws` | Obrigatória | Recebe mensagens em tempo real |
 | `GET` | `/api/scurl/scans` | — | Lista histórico público de scans |
 | `GET` | `/api/scurl/scans/{identifier}` | — | Detalhe por ID do scan ou hash da URL |
@@ -229,13 +234,18 @@ scimg -f imagem.png --score-model grouped --k 5
 | `POST` | `/api/auth/login` | — | Login (seta cookies httpOnly) |
 | `POST` | `/api/auth/refresh` | Cookie | Renova o access token |
 | `POST` | `/api/auth/logout` | Cookie | Revoga tokens e limpa cookies |
-| `GET` | `/api/user/me` | Cookie | Perfil e atividade do usuário |
+| `GET` | `/api/user/me` | Obrigatória | Perfil e atividade do usuário |
+| `PATCH` | `/api/user/me` | Obrigatória | Atualiza nome, e-mail e/ou senha do usuário atual |
 | `POST` | `/api/user/avatar` | Cookie | Upload de avatar (JPEG/PNG/WebP/GIF, 2MB) |
 | `GET` | `/api/admin/*` | Admin | Métricas, usuários, scans, logs |
 | `GET` | `/api/admin/health/version` | Admin | Versão atual da aplicação |
 | `GET` | `/health` | — | Liveness probe (verifica banco) |
 
 As análises aceitam autenticação opcional por cookie ou Bearer e aplicam cotas de uso. Para exemplos, parâmetros e erros de cada módulo, veja [docs/USAGE.md](docs/USAGE.md).
+
+No chat, o usuário pode editar e apagar somente suas mensagens; admins podem apagar qualquer mensagem, mas só editar as próprias. O filtro de conteúdo é carregado de `api/router/module/chat/blocked_words.txt`, atualizado pelos endpoints de administração e aplicado antes de gravar mensagens novas ou editadas. Detalhes, payloads, códigos HTTP e exemplos estão em [docs/USAGE.md](docs/USAGE.md).
+
+`PATCH /api/user/me` edita o perfil autenticado. Para trocar a senha, envie `current_password` e `new_password` juntos; o backend valida a senha atual e grava a nova com bcrypt.
 
 Análises de arquivos e Pix concluídas pela API são salvas automaticamente em `module_scans`, incluindo resultados parciais. Repetições do mesmo alvo geram registros separados. O banco guarda o resultado estruturado; arquivos enviados, payload Pix bruto, chave completa e token de cobrança dinâmica não são persistidos. Resultados anônimos ficam disponíveis apenas para administradores. Os motores e CLIs de SCFS/SCPIX continuam sem persistência automática.
 

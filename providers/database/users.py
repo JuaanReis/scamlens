@@ -38,6 +38,38 @@ def get_user_by_email(email: str) -> dict | None:
     ).fetchone()
     return dict(row) if row else None
 
+def get_user_password_hash(user_id: int) -> str | None:
+    row = get_connection().execute(
+        "SELECT password FROM users WHERE id = ?",
+        (user_id,),
+    ).fetchone()
+    return row["password"] if row else None
+
+def update_user_profile(
+    user_id: int,
+    *,
+    name: str | None = None,
+    email: str | None = None,
+    hashed_password: str | None = None,
+) -> dict | None:
+    if name is None and email is None and hashed_password is None:
+        return get_user_by_id(user_id)
+
+    conn = get_connection()
+    with conn:
+        conn.execute(
+            """
+            UPDATE users
+            SET name = COALESCE(?, name),
+                email = COALESCE(?, email),
+                password = COALESCE(?, password),
+                updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+            WHERE id = ?
+            """,
+            (name, email, hashed_password, user_id),
+        )
+    return get_user_by_id(user_id)
+
 def update_user_plan(user_id: int, plan_name: str) -> None:
     conn = get_connection()
     conn.execute(

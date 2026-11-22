@@ -110,20 +110,25 @@ def _registry(session, create=False):
     path = root / session
     if not _SESSION_PATTERN.fullmatch(session) or is_link(root) or is_link(path):
         raise OSError("Invalid log session lock directory")
+    
     if create:
         root.mkdir(exist_ok=True)
         path.mkdir(exist_ok=True)
+
     if path.resolve().parent != root or root.resolve().parent != base:
         raise OSError("Log session lock directory escapes storage")
+    
     return path
 
 def _known_session(path):
     marker = path / ".session.json"
     if is_link(path) or is_link(marker):
         return False
+    
     try:
         data = json.loads(marker.read_text(encoding="utf-8"))
         return data == {"version": 1, "host": _HOST_ID, "session": path.name}
+    
     except (OSError, ValueError):
         return False
 
@@ -152,9 +157,11 @@ def _prune_sessions():
     try:
         sessions = sorted((path for path in base.iterdir() if _SESSION_PATTERN.fullmatch(path.name)),
                           key=lambda path: path.name, reverse=True)
+        
     except OSError as exc:
         sys.stderr.write(f"Could not list log sessions: {exc}\n")
         return
+    
     now = timestamp()
     cutoff = now - options["retention_days"] * 86400
     completed = 0
@@ -166,42 +173,53 @@ def _prune_sessions():
         try:
             if not path.is_dir() or not _known_session(path) or _last_activity(path) > now - 60:
                 continue
+
             registry = _registry(path.name)
             gate = acquire_lock(registry / "gate.lock")
+
             if not _known_session(path):
                 continue
+
             entries = list(registry.iterdir())
             if any(is_link(entry) or not entry.is_file()
                    or (entry.name != "gate.lock" and not _LEASE_PATTERN.fullmatch(entry.name)) for entry in entries):
                 continue
+
             lease_paths = [entry for entry in entries if _LEASE_PATTERN.fullmatch(entry.name)]
             if not any(entry.name.startswith("launcher_") for entry in lease_paths):
                 continue
+
             registered = {entry.name.removesuffix(".lock") for entry in lease_paths}
             if any(item.is_dir() and item.name not in registered for item in path.iterdir()):
                 continue
+
             for entry in lease_paths:
                 leases.append(acquire_lock(entry))
             latest = _last_activity(path)
             if latest > now - 60:
                 continue
+
             expired = latest < cutoff or completed >= options["max_sessions"] - 1
             completed += 1
             if expired and path.resolve().parent == base and not is_link(path):
                 shutil.rmtree(path)
                 removed = True
+
         except OSError as exc:
             if not isinstance(exc, (PermissionError, BlockingIOError)):
                 sys.stderr.write(f"Could not inspect log session {path.name}: {exc}\n")
+
         finally:
             for handle in reversed(leases):
                 release_lock(handle)
             release_lock(gate)
+
         if removed:
             try:
                 if (registry.resolve().parent == (base / ".locks").resolve()
                         and not is_link(registry) and not path.exists()):
                     shutil.rmtree(registry)
+
             except OSError:
                 pass
 
@@ -213,15 +231,19 @@ def start_log_session():
     path.mkdir()
     registry = _registry(session, create=True)
     gate = acquire_lock(registry / "gate.lock", timeout=1)
+
     try:
         (path / ".session.json").write_text(
             json.dumps({"version": 1, "host": _HOST_ID, "session": session}), encoding="utf-8",
         )
         lease = acquire_lock(registry / f"launcher_{os.getpid()}.lock")
+
     finally:
         release_lock(gate)
+
     if _owner_lease is not None and _owner_lease[0] == os.getpid():
         release_lock(_owner_lease[2])
+
     _owner_lease = (os.getpid(), session, lease)
     os.environ[SESSION_ENV] = session
     _session_owner = os.getpid()
@@ -245,6 +267,7 @@ def write_host_info(path, bootstrap_time=None):
         "Reload": config["server"]["reload"] if not production else "xxxx",
         "Bootstrap": f"{(bootstrap_time or 0):.2f}s",
     }
+
     content = f"{logo.rstrip()}   {__version__}\n\n"
     content += "".join(f":: {label:<10} {value}\n" for label, value in details.items())
     path.write_text(content, encoding="utf-8")
@@ -253,14 +276,17 @@ def initialize_logging(time=None):
     global _runtime
     if not LOGS_ENABLED:
         return None
+    
     with _lock:
         pid = os.getpid()
         if _runtime is not None and _runtime["pid"] == pid:
             return _runtime["path"]
+        
         session = os.environ.get(SESSION_ENV, "")
         if not _SESSION_PATTERN.fullmatch(session) or not _known_session(LOG_DIR / session):
             start_log_session()
             session = os.environ[SESSION_ENV]
+
         session_dir = LOG_DIR / session
         lease = None
         for attempt in range(2):
@@ -273,20 +299,26 @@ def initialize_logging(time=None):
                     process_dir = session_dir / f"process_{pid}"
                     process_dir.mkdir(exist_ok=True)
                     break
+
             except FileNotFoundError:
                 if lease is not None:
                     release_lock(lease)
                     lease = None
+
             except BaseException:
                 release_lock(lease)
                 raise
+
             finally:
                 release_lock(gate)
+
             if attempt == 0:
                 session_dir = start_log_session()
                 session = session_dir.name
+
         if lease is None:
             raise OSError("Log session ended before process registration")
+        
         path = process_dir / f"process_{pid}.log"
         options = config["logs"]
         sink = None
@@ -297,9 +329,11 @@ def initialize_logging(time=None):
                 encoding="utf-8", errors="backslashreplace",
             )
             sink.setFormatter(JsonFormatter())
+
         except BaseException:
             if sink is not None:
                 sink.close()
+
             release_lock(lease)
             raise
 
@@ -320,6 +354,7 @@ def initialize_logging(time=None):
         root_level = root.level
         levels = [options["level"], *(options[name] for name in
                   ("request_level", "scanner_level", "dependency_level")), *options["levels"].values()]
+        
         minimum = min(logging._nameToLevel[level.upper()] for level in levels)
         root.setLevel(minimum)
         root.addHandler(handler)
@@ -367,17 +402,20 @@ def shutdown_logging():
     with _lock:
         if _runtime is None or _runtime["pid"] != os.getpid():
             return
+        
         runtime, _runtime = _runtime, None
         root = logging.getLogger()
         root.removeHandler(runtime["handler"])
         if runtime["console"] is not None:
             root.removeHandler(runtime["console"])
             runtime["console"].close()
+
         runtime["worker"].stop()
         runtime["handler"].close()
         runtime["sink"].close()
         for logger, handlers, level, propagate in runtime["snapshots"]:
             logger.handlers, logger.level, logger.propagate = handlers, level, propagate
+            
         root.setLevel(runtime["root_level"])
         release_lock(runtime["lease"])
         if _session_owner == os.getpid():

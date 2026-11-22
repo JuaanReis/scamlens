@@ -12,8 +12,10 @@ def is_link(path):
 def acquire_lock(path, timeout=0):
     if is_link(path):
         raise OSError("Log lock must not be a link")
+    
     flags = os.O_RDWR | os.O_CREAT | getattr(os, "O_BINARY", 0) | getattr(os, "O_NOFOLLOW", 0)
     handle = os.fdopen(os.open(path, flags, 0o600), "r+b", buffering=0)
+    
     try:
         if os.fstat(handle.fileno()).st_size == 0:
             handle.write(b"\0")

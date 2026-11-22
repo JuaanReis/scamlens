@@ -21,6 +21,12 @@ Este guia cobre a API, os módulos de análise e seus comandos locais. As rotas 
 | `GET` | `/api/scpix/scans/{scan_id}` | ID do scan | Obrigatória |
 | `GET` | `/api/chat/messages` | Query `limit` e `before_id` opcional | Obrigatória |
 | `POST` | `/api/chat/messages` | JSON com `content` e `sent_at` | Obrigatória |
+| `PATCH` | `/api/chat/messages/{message_id}` | JSON com `content` | Obrigatória; somente o autor edita |
+| `DELETE` | `/api/chat/messages/{message_id}` | ID na rota | Obrigatória; autor ou admin |
+| `GET` | `/api/chat/blocked-words` | — | Admin |
+| `POST` | `/api/chat/blocked-words` | JSON com `word` | Admin |
+| `DELETE` | `/api/chat/blocked-words` | JSON com `word` | Admin |
+| `PATCH` | `/api/user/me` | JSON com perfil e/ou senha | Obrigatória |
 | `WebSocket` | `/api/chat/ws` | Conexão para receber mensagens | Obrigatória |
 
 As análises retornam `{scan, target}` e aceitam cookie `access_token` ou Bearer. A cota anônima por IP é compartilhada; para usuários autenticados, o uso diário é contado por módulo. URL e QR usam a cota de `scurl`. O SCIMG usa a cota de `scimg`, mas ainda não possui histórico persistido. Veja [Histórico e logs](#histórico-e-logs) para permissões e filtros.
@@ -195,6 +201,28 @@ curl "http://localhost:5300/api/scurl/scans/<scan_id_ou_url_hash>"
 ```bash
 curl http://localhost:5300/api/user/me -b cookies.txt
 ```
+
+### Editar perfil e senha
+
+`PATCH /api/user/me` atualiza os campos enviados do próprio usuário autenticado. Nome e e-mail são opcionais; o nome é aparado e limitado a `auth.max_name_length` (128 caracteres neste config), e o e-mail precisa ser válido. Exemplo:
+
+```bash
+curl -X PATCH http://localhost:5300/api/user/me \
+  -H "Content-Type: application/json" \
+  -b cookies.txt \
+  -d '{"name":"Novo nome","email":"novo@exemplo.com"}'
+```
+
+Para trocar a senha, envie as duas propriedades juntas:
+
+```bash
+curl -X PATCH http://localhost:5300/api/user/me \
+  -H "Content-Type: application/json" \
+  -b cookies.txt \
+  -d '{"current_password":"senha_atual","new_password":"senha_nova"}'
+```
+
+É possível combinar senha, nome e e-mail no mesmo `PATCH`. A senha atual é verificada antes da alteração; a nova é armazenada com bcrypt e respeita `auth.max_password_bytes` (72 bytes neste config). Enviar apenas uma das propriedades de senha retorna `422`; senha atual incorreta ou nova igual à atual retorna `400`; e-mail já utilizado retorna `409`. Um corpo sem campos atualizáveis retorna `400`. A resposta contém apenas `name`, `email` e `avatar_url`, nunca a senha ou seu hash.
 
 ```bash
 curl -X POST http://localhost:5300/api/user/avatar \
@@ -386,7 +414,7 @@ Em `/api/admin/request-logs`, `module` aceita `scurl`, `scqr`, `scfs`, `scpix` e
 
 ## Chat
 
-A integração da branch `chat` expõe uma sala comum aos usuários autenticados. HTTP e WebSocket aceitam o cookie `access_token` ou o header `Authorization: Bearer <access_token>`. Tokens ausentes, inválidos, revogados ou de usuários inativos não autenticam a conexão; o WebSocket encerra com código 1008 quando a autenticação falha.
+A integração da branch `chat` expõe uma sala comum aos usuários autenticados. HTTP e WebSocket aceitam o cookie `access_token` ou o header `Authorization: Bearer <access_token>`. Tokens ausentes, inválidos, revogados ou de usuários inativos não autenticam a conexão; o WebSocket encerra com código 1008 quando a autenticação falha. A resposta do histórico e os eventos de mensagem incluem `user_id` para identificar o autor.
 
 ### Enviar uma mensagem
 
@@ -399,23 +427,66 @@ A integração da branch `chat` expõe uma sala comum aos usuários autenticados
 }
 ```
 
-`content` e `sent_at` são obrigatórios. O conteúdo é aparado e mensagens vazias ou acima do limite são rejeitadas com 422. O horário é normalizado para UTC; horários sem fuso são interpretados como UTC. A resposta 201 contém `id`, `name`, `avatar_url`, `content` e `sent_at`. Nome e avatar vêm do usuário autenticado.
+`content` e `sent_at` são obrigatórios. O conteúdo é aparado e mensagens vazias ou acima do limite são rejeitadas com 422. Antes de salvar, a API verifica o texto contra a lista de palavras bloqueadas. Uma correspondência retorna `422` com o aviso `Mensagem não enviada: contém palavra ou expressão bloqueada.` e a mensagem inteira é recusada, sem gravação. O horário é normalizado para UTC; horários sem fuso são interpretados como UTC. A resposta 201 contém `id`, `user_id`, `name`, `avatar_url`, `content` e `sent_at`. Nome, ID e avatar vêm do usuário autenticado.
+
+### Editar e apagar mensagens
+
+`PATCH /api/chat/messages/{message_id}` recebe o novo conteúdo:
+
+```bash
+curl -X PATCH http://localhost:5300/api/chat/messages/123 \
+  -H "Content-Type: application/json" \
+  -b cookies.txt \
+  -d '{"content":"Texto corrigido"}'
+```
+
+Somente o autor pode editar a mensagem. Essa regra também vale para um admin: o admin não pode editar mensagens de outra pessoa. O conteúdo editado passa pelo mesmo filtro de palavras antes da gravação. A resposta contém `id`, `user_id`, `name`, `avatar_url`, `content` e `sent_at`. O endpoint retorna `403` para mensagem alheia, `404` quando o ID não existe e `422` se o conteúdo for vazio, exceder o limite ou contiver um termo bloqueado.
+
+`DELETE /api/chat/messages/{message_id}` não recebe corpo. O autor pode apagar a própria mensagem e um admin pode apagar qualquer mensagem. Um usuário que não seja autor nem admin recebe `403`; ID inexistente retorna `404`. A resposta de sucesso é `{"ok":true,"id":123}`.
+
+### Lista de palavras bloqueadas
+
+O arquivo `api/router/module/chat/blocked_words.txt` contém uma palavra ou expressão por linha. Linhas vazias e linhas iniciadas por `#` são ignoradas. O filtro considera a palavra inteira (não um trecho dentro de outra palavra), é insensível a maiúsculas e acentos e aceita expressões com espaços. O arquivo inicial é fornecido sem termos; nenhum conteúdo é bloqueado até a lista receber palavras.
+
+O processo carrega a lista e compila os padrões na inicialização. O envio e a edição consultam o cache em memória, sem reler o arquivo a cada mensagem. Alterações feitas pelas rotas abaixo gravam o arquivo e atualizam o cache imediatamente. Se o arquivo for editado manualmente, reinicie a API para carregar o novo conteúdo. O cache é local a cada processo; o config atual usa um worker. Se a aplicação for executada com vários workers, uma alteração feita por uma rota admin só atualiza o processo que a recebeu, então reinicie os demais processos para sincronizar os caches.
+
+Todas as rotas de gestão abaixo exigem usuário admin (`is_admin = true`):
+
+| Método | Rota | Entrada | Sucesso e erros |
+|--------|------|---------|-----------------|
+| `GET` | `/api/chat/blocked-words` | — | `200`, `{"words":[...]}` |
+| `POST` | `/api/chat/blocked-words` | JSON `{"word":"termo"}` | `201`; duplicada retorna `409` |
+| `DELETE` | `/api/chat/blocked-words` | JSON `{"word":"termo"}` | `200`; ausente retorna `404` |
+
+Exemplos de inclusão e remoção:
+
+```bash
+curl -X POST http://localhost:5300/api/chat/blocked-words \
+  -H "Content-Type: application/json" -b cookies.txt \
+  -d '{"word":"expressão bloqueada"}'
+
+curl -X DELETE http://localhost:5300/api/chat/blocked-words \
+  -H "Content-Type: application/json" -b cookies.txt \
+  -d '{"word":"expressão bloqueada"}'
+```
+
+O campo `word` é aparado, aceita até 128 caracteres e não pode estar vazio, conter quebras de linha nem começar com `#`. Duplicidade é comparada sem diferenciar caixa ou acentos. Uma tentativa de gestão sem admin retorna `403`.
 
 Erros de validação retornam somente `loc`, `msg` e `type` em `detail`, sem copiar a entrada recusada nem o contexto do validador. Isso vale para toda a API. A seção `[validation]` limita a quantidade de erros (`max_errors = 10`), o comprimento de cada texto (`max_detail_length = 200`) e a profundidade da localização (`max_location_depth = 8`), mantendo a resposta pequena mesmo com entradas grandes. Esses limites controlam a resposta de erro; não limitam o tamanho do corpo HTTP recebido.
 
 ### Histórico
 
-`GET /api/chat/messages?limit=50&before_id=123` retorna uma lista, da mensagem mais antiga para a mais nova dentro da página. `before_id` é opcional: use o ID da primeira mensagem da página recebida para buscar a página anterior. O cursor considera o horário e o ID da mensagem, inclusive quando mensagens foram enviadas com horários fora de ordem. O parâmetro `limit` deve estar entre 1 e o limite configurado; `before_id`, quando informado, deve ser positivo.
+`GET /api/chat/messages?limit=50&before_id=123` retorna uma lista, da mensagem mais antiga para a mais nova dentro da página. Cada item inclui `id`, `user_id`, `content`, `sent_at`, `name` e `avatar_url`. `before_id` é opcional: use o ID da primeira mensagem da página recebida para buscar a página anterior. O cursor considera o horário e o ID da mensagem, inclusive quando mensagens foram enviadas com horários fora de ordem. O parâmetro `limit` deve estar entre 1 e o limite configurado; `before_id`, quando informado, deve ser positivo.
 
 ### Tempo real
 
-Conecte a `ws://localhost:5300/api/chat/ws` em HTTP local ou use `wss://` quando a API estiver em HTTPS. Cookies Secure exigem conexão segura. A publicação é feita por POST; o WebSocket recebe eventos JSON com `type: "message"` e os mesmos campos da resposta de envio.
+Conecte a `ws://localhost:5300/api/chat/ws` em HTTP local ou use `wss://` quando a API estiver em HTTPS. Cookies Secure exigem conexão segura. O WebSocket recebe `type: "message"` após o envio, `type: "message_updated"` após uma edição e `type: "message_deleted"` após uma exclusão. O evento de exclusão contém o ID; os outros incluem os campos da mensagem.
 
 O broadcast ocorre após a gravação no banco e alcança os clientes conectados ao mesmo processo. Não há sincronização de eventos entre múltiplos workers nem salas privadas nesta integração. O histórico continua persistido em SQLite.
 
 ### Banco e configuração
 
-O `init_db()` carrega `providers/database/schema/chat.sql` e cria `chat_messages` e seus índices sem apagar os dados existentes. A tabela armazena o usuário remetente, conteúdo, horário do cliente (`sent_at`) e horário de gravação (`created_at`). As conexões habilitam foreign keys; a relação com usuários declara `ON DELETE CASCADE`.
+O `init_db()` carrega `providers/database/schema/chat.sql` e cria `chat_messages` e seus índices sem apagar os dados existentes. A tabela armazena o usuário remetente, conteúdo, horário do cliente (`sent_at`) e horário de gravação (`created_at`). Edição altera apenas `content`; exclusão remove o registro. As conexões habilitam foreign keys; a relação com usuários declara `ON DELETE CASCADE`. A lista de termos é mantida separadamente em `api/router/module/chat/blocked_words.txt`, sem migração de banco.
 
 Em `scamLens/config.toml`:
 

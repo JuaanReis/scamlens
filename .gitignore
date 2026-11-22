@@ -9,7 +9,6 @@ venv/
 *.egg-info/
 *.log
 storage/
-Procfile
 requirements.txt
 .pytest_cache/
 build/

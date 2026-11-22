@@ -15,7 +15,6 @@ from providers.http.security import address_block_reason
 logger = logging.getLogger("scanner.ssl")
 
 def _check_ocsp_stapling(ssock: ssl.SSLSocket) -> bool | None:
-    # Channel binding não comprova OCSP stapling; a stdlib não expõe a resposta.
     return None
 
 def _public_key_algorithm(cert_obj: x509.Certificate) -> str | None:

@@ -129,16 +129,20 @@ docs: atualiza documentação da API
 1. Crie uma branch focada em uma única mudança: `git checkout -b feat/nome-da-feature`
 2. Descreva o problema resolvido e, se mudar comportamento de rota/schema, atualize `docs/architecture.md` e `docs/usage.md` no mesmo PR — não deixe a documentação desalinhar de novo.
 3. Se a mudança afetar autenticação, quotas ou schema do banco, inclua um exemplo de request/response antes e depois.
-4. Rode a API localmente e teste manualmente o(s) endpoint(s) afetado(s) — ver seção de testes abaixo.
+4. Rode os testes automatizados da seção abaixo e, quando a mudança afetar uma rota, valide também o endpoint localmente.
 
 ---
 
 ## Testes
 
-**Hoje não existe suíte de testes automatizados no repositório** — não há diretório `tests/`, nem `pytest.ini`/config de lint. Validação é manual (rodar a API local e testar via `curl`, conforme `docs/usage.md`). Se você for a primeira pessoa a adicionar testes:
-- `pytest` é a escolha natural dado que o projeto já é 100% Python/FastAPI.
-- Priorize cobrir `api/router/auth.py` (fluxo de token/revogação) e `plugins/scurl/engine/pipeline/` (estágios do pipeline), que são as partes com mais lógica de negócio e mais fácil de quebrar silenciosamente.
-- Adicione a suíte ao `pyproject.toml` e documente o comando de execução aqui assim que existir.
+Há uma suíte inicial em `tests/test_chat_moderation.py`, executada com `pytest`. `pytest` é ferramenta de desenvolvimento e não faz parte das dependências de runtime. Instale-a no ambiente de desenvolvimento e rode os testes:
+
+```bash
+python -m pip install pytest
+python -m pytest tests/test_chat_moderation.py -q
+```
+
+Os testes cobrem a lista pré-carregada, a atualização do cache e do arquivo pelas rotas admin, o bloqueio antes da gravação, e as permissões de edição e exclusão de mensagens. Ao ampliar a suíte, mantenha os testes em `tests/`, declare dependências de teste como extras de desenvolvimento no `pyproject.toml` e atualize este guia. Priorize também o fluxo de tokens de `api/router/auth.py` e os estágios de `plugins/scurl/engine/pipeline/`.
 
 ---
 

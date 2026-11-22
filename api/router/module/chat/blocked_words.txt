@@ -1,0 +1,1 @@
+# O filtro ignora maiúsculas/minúsculas e acentos; linhas iniciadas por # são comentários.

@@ -1,9 +1,7 @@
 import logging
 import dns.resolver
 
-
 logger = logging.getLogger("scanner.dns")
-
 
 def _resolve(hostname: str, record_type: str) -> tuple[list, int | None]:
     try:
@@ -15,20 +13,16 @@ def _resolve(hostname: str, record_type: str) -> tuple[list, int | None]:
     except Exception:
         return [], None
 
-
 def _extract_spf(txt_records: list[str]) -> bool:
     return any(r.strip('"').startswith("v=spf1") for r in txt_records)
-
 
 def _extract_dmarc(hostname: str) -> bool:
     records, _ = _resolve(f"_dmarc.{hostname}", "TXT")
     return any("v=DMARC1" in r for r in records)
 
-
 def _extract_dkim(hostname: str, selector: str = "default") -> bool:
     records, _ = _resolve(f"{selector}._domainkey.{hostname}", "TXT")
     return any("v=DKIM1" in r for r in records)
-
 
 def get_dns_info(hostname: str) -> dict:
     hostname = hostname.removeprefix("www.").strip().lower()

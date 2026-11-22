@@ -1,12 +1,19 @@
+import sqlite3
+from pathlib import Path
 from re import compile
 from uuid import uuid4
-from pathlib import Path
 from fastapi import APIRouter, Depends, UploadFile, File, HTTPException, Query
 from api.middleware.auth import get_current_user
+from api.router.auth import hash_password, verify_password
 from providers.database.repository import get_user_activity
 from providers.database.history import HistoryModule, list_scan_history
 from api.router.schema.history_schema import ScanHistoryResponse
-from providers.database.users import update_avatar
+from api.router.schema.user_schema import UserProfileUpdateBody
+from providers.database.users import (
+    get_user_password_hash,
+    update_avatar,
+    update_user_profile,
+)
 from scamLens import config
 
 from api.middleware.limiter import RateLimitedRoute
@@ -48,6 +55,47 @@ def me(user: dict = Depends(get_current_user)):
             "price": user["plan_price"] / 100,
         },
         "activity": activity,
+    }
+
+@router.patch("/me")
+def update_me(body: UserProfileUpdateBody, user: dict = Depends(get_current_user)):
+    changes = body.model_dump(exclude_unset=True, exclude_none=True)
+    current_password = changes.pop("current_password", None)
+    new_password = changes.pop("new_password", None)
+    hashed_password = None
+
+    if new_password is not None:
+        stored_hash = get_user_password_hash(user["id"])
+        if current_password is None or not stored_hash or not verify_password(current_password, stored_hash):
+            raise HTTPException(status_code=400, detail="Senha atual incorreta")
+
+        if new_password == current_password:
+            raise HTTPException(
+                status_code=400,
+                detail="A nova senha deve ser diferente da atual",
+            )
+
+        hashed_password = hash_password(new_password)
+
+    if not changes and hashed_password is None:
+        raise HTTPException(status_code=400, detail="Informe ao menos um campo para atualizar")
+
+    try:
+        updated_user = update_user_profile(
+            user["id"],
+            hashed_password=hashed_password,
+            **changes,
+        )
+    except sqlite3.IntegrityError:
+        raise HTTPException(status_code=409, detail="E-mail já cadastrado")
+
+    if not updated_user:
+        raise HTTPException(status_code=404, detail="Usuário não encontrado")
+
+    return {
+        "name": updated_user["name"],
+        "email": updated_user["email"],
+        "avatar_url": updated_user["avatar_url"],
     }
 
 @router.get("/scans", response_model=ScanHistoryResponse)

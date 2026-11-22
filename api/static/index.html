@@ -120,12 +120,17 @@ Content-Type: application/json
       <table class="data-table">
         <tr><th>Método</th><th>Rota</th><th>Uso</th></tr>
         <tr><td>GET</td><td>/api/user/me</td><td>Perfil e atividade</td></tr>
+        <tr><td>PATCH</td><td>/api/user/me</td><td>Atualizar nome, e-mail e/ou senha do próprio usuário; troca de senha exige senha atual</td></tr>
         <tr><td>GET</td><td>/api/user/scans?module=scpix</td><td>Histórico do usuário; module é opcional</td></tr>
         <tr><td>POST</td><td>/api/user/avatar</td><td>Upload multipart no campo file</td></tr>
         <tr><td>GET / POST</td><td>/api/chat/messages</td><td>Consultar e enviar mensagens</td></tr>
+        <tr><td>PATCH</td><td>/api/chat/messages/{message_id}</td><td>Editar mensagem própria</td></tr>
+        <tr><td>DELETE</td><td>/api/chat/messages/{message_id}</td><td>Apagar mensagem própria; administradores podem apagar qualquer mensagem</td></tr>
+        <tr><td>GET / POST / DELETE</td><td>/api/chat/blocked-words</td><td>Consultar, adicionar ou remover palavras bloqueadas (somente administradores)</td></tr>
         <tr><td>WebSocket</td><td>/api/chat/ws</td><td>Receber mensagens em tempo real</td></tr>
       </table>
-      <p>Exemplo de mensagem: <code>POST /api/chat/messages</code> com JSON <code>{"content":"Olá!","sent_at":"2026-10-24T17:30:00-03:00"}</code>. Essas rotas exigem autenticação. O WebSocket valida a origem e a sessão, encerrando acesso após revogação ou expiração. Frontends em outra origem precisam constar na configuração CORS.</p>
+      <p><code>PATCH /api/user/me</code> atualiza o perfil autenticado. Para trocar a senha, envie <code>current_password</code> e <code>new_password</code>; a senha atual é verificada antes de salvar a nova.</p>
+      <p>Exemplo de mensagem: <code>POST /api/chat/messages</code> com JSON <code>{"content":"Olá!","sent_at":"2026-10-24T17:30:00-03:00"}</code>. Mensagens novas e editadas passam por um filtro em memória, carregado de <code>api/router/module/chat/blocked_words.txt</code>; se uma palavra da lista for encontrada, a API responde com HTTP 422 e não salva o conteúdo. Administradores gerenciam a lista por <code>GET /api/chat/blocked-words</code>, <code>POST</code> com JSON <code>{"word":"termo"}</code> e <code>DELETE</code> com o mesmo JSON. Edição só é permitida ao autor, inclusive para admins; o autor pode apagar a própria mensagem e admins podem apagar qualquer uma. As rotas HTTP exigem autenticação. O WebSocket transmite os eventos <code>message</code>, <code>message_updated</code> e <code>message_deleted</code>, e valida a origem e a sessão. Frontends em outra origem precisam constar na configuração CORS.</p>
     </section>
     <section id="health-endpoints">
       <h2>Health</h2>

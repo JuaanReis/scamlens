@@ -11,7 +11,7 @@ scamlens/
 ├── api/
 │   ├── router/
 │   │   ├── auth.py          # /api/auth/*
-│   │   ├── users.py         # /api/user/me, /avatar, /scans
+│   │   ├── users.py         # /api/user/me (GET/PATCH), /avatar, /scans
 │   │   ├── admin.py         # /api/admin/*, incluindo /health/version
 │   │   ├── system.py        # /, /favicon.ico, /health
 │   │   ├── runtime.py       # coordenação externa de execução dos motores
@@ -20,7 +20,10 @@ scamlens/
 │   │       ├── scfs/        # file.py, scans.py e schema/
 │   │       ├── scpix/       # pix.py, scans.py e schema/
 │   │       ├── scimg/       # image.py e schema/; sem histórico
-│   │       └── chat/        # mensagens HTTP e WebSocket
+│   │       └── chat/        # mensagens HTTP, WebSocket e moderação
+│   │           ├── __init__.py       # rotas de mensagens e lista de palavras
+│   │           ├── word_filter.py    # cache em memória do filtro
+│   │           └── blocked_words.txt # lista persistida de termos bloqueados
 │   ├── middleware/
 │   │   ├── auth.py          # autenticação de usuário/admin
 │   │   ├── limiter.py       # rate limit por IP, rota e método
@@ -79,10 +82,11 @@ As rotas de negócio usam o prefixo `/api`. `api/server.py` monta os routers de 
 | Histórico de arquivos | `GET /api/scfs/scans`, `GET /api/scfs/scans/{scan_id}` | Autenticado; usuário vê seus resultados, admin vê todos |
 | Histórico Pix | `GET /api/scpix/scans`, `GET /api/scpix/scans/{scan_id}` | Autenticado; usuário vê seus resultados, admin vê todos |
 | Histórico do usuário | `GET /api/user/scans` | Somente resultados do usuário; filtro `module` |
-| Chat HTTP | `GET /api/chat/messages`, `POST /api/chat/messages` | Histórico paginado e envio; autenticação obrigatória |
+| Chat HTTP | `GET`/`POST /api/chat/messages`; `PATCH`/`DELETE /api/chat/messages/{message_id}` | Histórico e envio; edição pelo autor; exclusão pelo autor ou admin |
+| Filtro de chat | `GET`, `POST` e `DELETE /api/chat/blocked-words` | Consulta e gestão da lista; requer admin |
 | Chat em tempo real | `WebSocket /api/chat/ws` | Recebe mensagens após autenticação |
 | Autenticação | `POST /api/auth/register`, `POST /api/auth/login`, `POST /api/auth/logout`, `POST /api/auth/refresh` | Cadastro e sessão |
-| Usuário | `GET /api/user/me`, `POST /api/user/avatar` | Perfil, atividade e avatar |
+| Usuário | `GET /api/user/me`, `PATCH /api/user/me`, `POST /api/user/avatar` | Perfil, atividade, alteração de dados/senha e avatar |
 | Administração | `/api/admin/metrics`, `/api/admin/users`, `/api/admin/scans`, `/api/admin/request-logs`, `/api/admin/logs` | Conta admin; histórico e filtros dos módulos suportados |
 | Versão | `GET /api/admin/health/version` | Requer admin |
 | Sistema | `GET /`, `GET /favicon.ico`, `GET /health` | Página, ícone e verificação do banco |
@@ -120,6 +124,11 @@ Requisição autenticada
   → get_current_user lê cookie access_token OU header Authorization: Bearer
   → decode_token valida assinatura/tipo; se refresh, checa jti em revoked_tokens
   → busca usuário no banco, checa is_active
+
+PATCH /api/user/me
+  → atualiza nome e/ou e-mail do usuário autenticado
+  → troca de senha exige current_password e new_password juntos
+  → verifica a senha atual e grava o novo hash com bcrypt
 
 POST /api/auth/refresh
   → decodifica o refresh token (sem lookup em tabela de refresh ativos)
@@ -204,7 +213,13 @@ URL e QR compartilham a tabela `scans`, com identificação por ID ou hash da UR
 
 ## Chat
 
-`api/router/module/chat/__init__.py` expõe `GET /api/chat/messages`, `POST /api/chat/messages` e `WebSocket /api/chat/ws`. Todas exigem usuário autenticado. O POST persiste conteúdo e horário em `chat_messages` antes do broadcast; o WebSocket recebe os eventos. As conexões em memória são locais ao processo, sem sincronização entre workers. Paginação, formato e exemplos estão em [USAGE.md](USAGE.md#chat).
+`api/router/module/chat/__init__.py` expõe o histórico e o envio (`GET`/`POST /api/chat/messages`), edição (`PATCH /api/chat/messages/{message_id}`), exclusão (`DELETE /api/chat/messages/{message_id}`), gestão do filtro (`GET`/`POST`/`DELETE /api/chat/blocked-words`) e `WebSocket /api/chat/ws`.
+
+Todas as rotas HTTP do chat exigem autenticação. O autor pode editar e apagar suas próprias mensagens; admin pode apagar qualquer mensagem, mas não editar mensagens de outro usuário. As alterações são persistidas em `chat_messages`, sem nova tabela ou migração. O filtro é aplicado no envio e na edição antes do `INSERT`/`UPDATE`; um termo encontrado retorna HTTP 422 sem gravar o conteúdo.
+
+`word_filter.py` carrega `blocked_words.txt` e compila os padrões uma vez na inicialização. A consulta por mensagem usa o cache em memória. As rotas administrativas escrevem um arquivo temporário, substituem o arquivo da lista e atualizam o cache imediatamente; edição manual do arquivo exige reiniciar o processo. O cache e os broadcasts são locais ao processo, portanto, com mais de um worker, alterações não se propagam para os demais caches sem reinício. O config atual usa um worker. Os eventos WebSocket são `message`, `message_updated` e `message_deleted`. Formatos, permissões e exemplos estão em [USAGE.md](USAGE.md#chat).
+
+O filtro compara palavras inteiras e expressões com espaços, ignorando caixa e acentos. A lista é texto UTF-8, uma entrada por linha; linhas vazias ou iniciadas por `#` são comentários. A lista inicial não contém termos. Para publicar o pacote, `pyproject.toml` inclui `blocked_words.txt` como dado do pacote `api.router.module.chat`.
 
 ## Rate limiting e quotas
 

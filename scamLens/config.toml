@@ -32,7 +32,14 @@ include_referer = false
 
 [logs.database]
 enabled = true
-include_prefixes = ["/api/chat", "/api/scurl", "/api/scfs", "/api/scpix", "/api/qr"]
+include_prefixes = [
+    "/api/chat", 
+    "/api/scurl", 
+    "/api/scfs", 
+    "/api/scimg", 
+    "/api/scpix", 
+    "/api/qr"
+]
 batch_size = 100
 flush_interval = 1.0
 queue_size = 10000
@@ -55,7 +62,7 @@ max_age = 600
 expose_headers = ["*"]
 allow_methods = ["*"]
 allow_headers = ["*"]
-allow_origins = ["http://localhost:8000"]
+allow_origins = ["https://phishware-production.up.railway.app"]
 
 [rate_limit]
 enabled = true

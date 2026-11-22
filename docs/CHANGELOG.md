@@ -1,3 +1,19 @@
+## [Unreleased]
+
+### Adicionado
+
+- `PATCH /api/user/me` para editar nome e e-mail do usuário autenticado e trocar a senha mediante verificação da senha atual. A senha nova é gravada com bcrypt; o hash não é retornado pela API.
+- `PATCH /api/chat/messages/{message_id}` para edição pelo autor e `DELETE /api/chat/messages/{message_id}` para exclusão pelo autor ou por admin. Admin não pode editar mensagens de outros usuários.
+- Rotas administrativas `GET`, `POST` e `DELETE /api/chat/blocked-words` para consultar, incluir e remover palavras/expressões da lista de moderação.
+- Filtro de palavras bloqueadas carregado e compilado uma vez por processo, com atualização do cache e persistência no arquivo `api/router/module/chat/blocked_words.txt` após operações administrativas. Mensagens novas e editadas com correspondência são recusadas com HTTP 422 antes de serem gravadas.
+- Eventos WebSocket `message_updated` e `message_deleted`, além do evento de envio existente.
+- Testes de regressão para cache, persistência, filtro antes da gravação, permissões de edição/exclusão e acesso admin à lista.
+
+### Alterado
+
+- Respostas do histórico e eventos do chat passam a incluir `user_id` para identificar o autor.
+- Documentação de uso, arquitetura, endpoints e testes atualizada com os contratos e permissões dessas rotas.
+
 ## [0.0.1 - 1.5.0]
 
 ### Adicionado
