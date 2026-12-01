@@ -62,7 +62,7 @@ max_age = 600
 expose_headers = ["*"]
 allow_methods = ["*"]
 allow_headers = ["*"]
-allow_origins = ["https://phishware-production.up.railway.app"]
+allow_origins = ["https://phishware-production-5613736e.up.railway.app/"]
 
 [rate_limit]
 enabled = true
@@ -142,6 +142,14 @@ plus_premium = -1 # ilimitado
 timeout = 5.0
 
 [scurl]
+[scurl.phishtank]
+enabled = false
+timeout_seconds = 10
+max_download_bytes = 52428800
+max_decompressed_bytes = 209715200
+refresh_seconds_with_key = 3600
+refresh_seconds_without_key = 21600
+
 [scurl.scanner]
 timeout = 6.0
 threads = 3
@@ -235,6 +243,7 @@ path_depth_risk = "path"
 query_no_value = "path"
 shorteners_keyword_risk = "redirect"
 safe_browsing = "reputation"
+phishtank = "reputation"
 cleartext_transport = "transport"
 
 [scurl.scoring.caps]
@@ -334,6 +343,9 @@ weight = 3.5
 
 [scurl.rules.safe_browsing]
 weight = 4.0
+
+[scurl.rules.phishtank]
+weight = 5.0
 
 [scurl.rules.ssl_score]
 weight = 3.5

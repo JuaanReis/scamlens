@@ -3,6 +3,9 @@ from .classify_attacks import classify_attacks, RULE_THRESHOLDS
 def insights(heuristics: list[dict], score: float) -> list[str]:
     values = {h["name"]: h["value"] for h in heuristics}
 
+    if values.get("phishtank", 0) >= 0.5:
+        return ["URL confirmada como phishing pela comunidade do PhishTank; evite acessá-la."]
+
     def active(rule: str, threshold: float | None = None) -> bool:
         t = threshold if threshold is not None else RULE_THRESHOLDS.get(rule, 0.5)
         return values.get(rule, 0) >= t

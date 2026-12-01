@@ -59,8 +59,11 @@ def _fetch_with_redirect_guard(url: str, timeout: float, retries: int, addresses
     return None
 
 def collect_target_data(ctx: ScanContext, timeout: float = 5, retries: int = 3) -> dict | None:
-    structure = get_structure(ctx.target.url)
+    structure = ctx.target.structure or get_structure(ctx.target.url)
     ctx.target.structure = structure
+    if structure.get("phishtank"):
+        # A verified match is enough to classify the URL; do not load its page.
+        return None
     ctx.target.safe_browsing = fetch_safe_browsing(ctx.target.url)
     response = _fetch_with_redirect_guard(
         ctx.target.url, timeout, retries, addresses=ctx.meta.resolved_addresses,

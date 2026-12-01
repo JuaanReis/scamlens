@@ -89,6 +89,14 @@ O caso `ca-app-49.info` ilustra isso: a primeira tentativa HTTP deu timeout (`Te
 
 A API pública tem delay de atualização, cobertura parcial e limitação de quota. A heurística `safe_browsing` é complementar — não substitui análise estrutural. Um site recém-criado para phishing pode não estar indexado ainda.
 
+### PhishTank
+
+O scurl consulta o feed oficial `online-valid` do PhishTank. Uma correspondência exata com uma URL marcada como verificada e online é tratada como confirmação de phishing: o veredito passa a `malicious`, o score vai a 100 e a coleta da página é interrompida. O resultado inclui o ID e o link do registro no PhishTank.
+
+As URLs são normalizadas para ignorar diferenças de esquema, fragmento, porta padrão e barra final. Caminho e parâmetros continuam fazendo parte da comparação. O scurl não marca um domínio inteiro nem outros subdomínios da mesma plataforma; isso evita falsos positivos em hospedagens compartilhadas.
+
+O feed é baixado e armazenado em `providers/storage/cache/phishtank-online-valid.csv.gz`. Sem chave, a atualização ocorre no máximo a cada seis horas; com `PHISHTANK_APP_KEY`, a cada hora. O PhishTank recomenda uma chave de aplicação para downloads automatizados e informa que o feed contém somente registros verificados e ainda online. Registros históricos offline, portanto, não são cobertos por esta integração; falhas de atualização continuam usando a última cópia local disponível.
+
 ### Taxa de trigger baixa
 
 Em testes com sites legítimos, a taxa de trigger ficou entre 8–14% (3–5 regras de 36). Isso é esperado — a maioria das heurísticas retorna `None` quando o sinal não é aplicável. A taxa baixa **não indica falha do motor**: indica que o alvo não apresenta os padrões que as regras detectam. Uma taxa alta em site legítimo indica calibração inadequada ou falso positivo.

@@ -44,6 +44,8 @@ SCURL_DB_PATH=./providers/database/storage/scurl.db
 
 A heurística `safe_browsing` é desativada automaticamente se nenhuma chave for fornecida.
 
+O scurl também consulta o feed de URLs verificadas e online do PhishTank. Configure `PHISHTANK_APP_KEY` para atualizar o feed a cada hora; sem chave, ele usa acesso público limitado e atualiza a cópia local a cada seis horas.
+
 # Uso
 
 ## *CLI*

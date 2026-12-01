@@ -10,7 +10,11 @@ from urllib.parse import urlsplit
 
 def scoring_fingerprint(config: dict) -> str:
     options = config["scurl"]
-    payload = {name: options[name] for name in ("rules", "scoring", "security", "resources")}
+    payload = {
+        name: options[name]
+        for name in ("rules", "scoring", "security", "resources", "phishtank")
+        if name in options
+    }
     return sha256(dumps(payload, sort_keys=True, ensure_ascii=True).encode()).hexdigest()
 
 def merge_config(base: dict, override: dict) -> dict:

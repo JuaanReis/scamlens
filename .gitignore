@@ -14,3 +14,4 @@ requirements.txt
 build/
 AGENTS.md
 locust/last-run.json
+api/cli

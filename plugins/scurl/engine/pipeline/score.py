@@ -50,4 +50,6 @@ def calculate_score(ctx: ScanContext, k: int | None = None, score_model: str | N
         ctx.scores = [value for value, weight in groups.values()]
         ctx.weights = [weight for value, weight in groups.values()]
     ctx.score = sigmoid(ctx.scores, ctx.weights, k)
+    if ctx.results_map.get("phishtank") == 1.0:
+        ctx.score = 100.0
     ctx.classification, ctx.risk = classify(ctx.score)
